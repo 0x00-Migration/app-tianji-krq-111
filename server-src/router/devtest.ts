@@ -44,6 +44,7 @@ const PAGE_TEMPLATE = `<!doctype html>
       <p class="hint">This page reports a page view and a custom event through the real tracker.</p>
       <p class="hint">Open the website dashboard in Tianji and watch the numbers move.</p>
       <p class="hint">HTTP test endpoint for an uptime monitor: <code id="endpoint">checking…</code></p>
+      <p class="hint"><a href="/">返回 Tianji</a></p>
       <div id="log" aria-live="polite"></div>
     </main>
     <script>

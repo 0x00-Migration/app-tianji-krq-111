@@ -38,7 +38,7 @@ Tianji 的服务端是 TypeScript，由 acdev 在打包时整体编译成一个 
 
 ### 随包依赖（`vendor/`）
 
-- `vendor/postgres/linux-x64/`——`@embedded-postgres/linux-x64@17.12.0-beta.19`（PostgreSQL 17.12，MIT）的完整 `bin/ lib/ share/`。npm 打包会丢掉 soname 符号链接，启动时按随包的 `pg-symlinks.json` 重新建（不允许建链接时退化为复制）。
+- `vendor/postgres/linux-x64/`——`@embedded-postgres/linux-x64@17.12.0-beta.19`（PostgreSQL 17.12，MIT）的完整 `bin/ lib/ share/`。soname 文件（`libpq.so.5`、`libicuuc.so.60` 等）以真实文件随包，运行时不依赖符号链接——Dopame OS guest 的 `/home` 上建不了符号链接，启动时按 `pg-symlinks.json` 现场建链的方案在那里会失败。
 - `vendor/prisma-engine/libquery_engine-debian-openssl-3.0.x.so.node`——Prisma 5.14.0 的查询引擎（`5.14.0-25.e9771e62`）。
 - `vendor/prisma-client/`——用本项目 schema 生成的 Prisma Client 5.14.0。修了三处打包会踩到的问题：`default.js` 原来 `require('.')` 解析回自己、导出为空对象（改成 `require('./index.js')`）；`index.js` 里的自引用 `@prisma/client/runtime/library.js` 改成相对路径；补上缺失的 `runtime/`（`library.js` 等，去掉了用不到的 wasm）。
 - `vendor/tianji-shared/`——上游 `packages/shared` 的构建产物（`@tianji/shared`）。
@@ -54,7 +54,7 @@ Tianji 的服务端是 TypeScript，由 acdev 在打包时整体编译成一个 
 
 ## 核心功能怎么验
 
-以下步骤在 Windows 的 `acdev dev` 窗口里逐项做过两遍（第二次用重新建的库）。Linux 的打包产物另外验到：自带 PostgreSQL 首次 `initdb`、105 条迁移、服务启动、首页与 `/health` 正常（没有在干净的 Dopame OS 里跑过页面交互，见「已知问题」）。
+这些步骤验过三遍：Windows 的 `acdev dev` 窗口里两遍（第二次用重新建的库），以及在一台 **Dopame OS 虚拟机**（`acdev vm` 的 guest，`PRETTY_NAME="Dopame"`）里把打好的包装进去、用同样的界面走了一遍——截图见 [`docs/dopameos-dashboard.png`](docs/dopameos-dashboard.png) 和 [`docs/dopameos-status-page.png`](docs/dopameos-status-page.png)，过程见「在 Dopame OS 上验证」。
 
 1. **注册登录**
    - 打开应用 → 登录页。点「注册」→ 用户名 `tester`、密码 `tester123` → 「注册」。
@@ -73,6 +73,16 @@ Tianji 的服务端是 TypeScript，由 acdev 在打包时整体编译成一个 
    - 应该看到：状态页上「所有系统正常运行」、`100% Test endpoint`。
    - 打开该状态页的公开地址 `/status/status`（应用内可点「预览」，或用应用窗口跳到这个路径）：同样显示「所有系统正常运行」和这条监控。
 
+## 在 Dopame OS 上验证
+
+上面那套步骤在 `acdev vm` 的 Dopame OS guest 里也走过一遍（guest 是 `PRETTY_NAME="Dopame"`，arch 系，acdes 0.2.1 / dopame 0.1.0），不是只在本机开发环境里跑：
+
+1. `acdev build` 打包装；
+2. `acdev vm push .acde /home/tester/.local/share/acde/packages/tianji` 把包放进 guest 的包目录，再 `chown -R tester:tester …/tianji`（手工拷进去的文件属主是 root，而应用运行时要在自己的数据目录里写 `postgres/`、`jwt-secret`；正常安装不会有这一步）；
+3. `acdev open tianji --session vm` 打开应用——后端在 guest 里 `initdb`、跑 105 条迁移，约 40 秒后是登录页；
+4. `acdev inspect/act/eval/shot --session vm` 按「核心功能怎么验」逐项点（注册、建网站、打开内置测试页、上报、一键建监控、建状态页），`acdev vm run -- '…'` 和 `acdev vm logs` 看 guest 里的后端日志。
+
+结果：4 条核心功能都通过，监控详情页 `UP / 100% (24h) / 100% (30d)`，公开状态页 `/status/status` 显示「所有系统正常运行 / 100% Test endpoint」（截图在 `docs/`）。主办方的验收环境是另一台干净机器，与本机这台 guest 不会完全一样，但同一套 Dopame OS 运行时、同样的安装方式。
 ## 新功能
 
 1. **内置埋点测试页**（用途：Dopame 上没有自己的网站可嵌埋点，用它代替）
@@ -131,5 +141,7 @@ Windows 上开发时，目标平台（Dopame OS / Linux）的构建件在这台�
 - 需要第三方密钥或外部服务的功能（AI 网关、AI 路由器、邮件通知、付费订阅等）不在核心功能清单里，没有验证。
 - 窗口没有地址栏：公开状态页在应用内跳到 `/status/<短链接>` 打开（状态页上有「预览」）。
 - 自定义监控 / 函数型 worker 的沙箱从 `isolated-vm` 换成了 `node:vm` worker：不是硬隔离，单用户桌面场景够用；`@shared/*` 共享模块不参与链接。
-- 没有在干净的 Dopame OS 里装过：打包产物是在本机 `acdev dev` 和 WSL（Ubuntu 20.04）上验的，WSL 的 OpenSSL 是 1.1，所以那边用的是临时指过去的 1.1 引擎；随包的 3.0 引擎要求目标系统有 `libssl.so.3`（Dopame OS 自带）。
+- 在 `acdev vm` 的 Dopame OS guest 上验过（见「在 Dopame OS 上验证」）：随包的 Prisma 3.0 引擎直接用，guest 自带 `libssl.so.3`。没验的是主办方那台验收机器本身。
+- PostgreSQL 的 soname（`libpq.so.5`、`libicuuc.so.60` 等）以真实文件随包，不靠运行时装符号链接：这台 guest 的 `/home` 不允许建符号链接（`ln: symbolic links are not supported`），按 `pg-symlinks.json` 现场建链会失败、`initdb` 起不来。代价是 `vendor/postgres/linux-x64/lib` 大了约 60 MB。
+- 监控列表里的百分比（比如 `10% UP`）是上游列表的统计口径；监控详情页和状态页是 `UP` / `100%`（验收看这两个）。
 - 随包的 Mapbox 公开令牌（Tianji 构建里写死的示例令牌）已替换成占位串，避免仓库里带第三方凭据：访客地图的底图不会加载（地图页可能空白或只有数据点），核心功能不受影响。要用地图可以把 `assets/web/assets/index-BZM8jh4f.js` 里的 `pk.dopame-set-your-own-mapbox-token` 换成自己的 Mapbox 令牌。
