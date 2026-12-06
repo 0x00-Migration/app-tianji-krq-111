@@ -1,2 +1,10 @@
 node_modules/
 .acde/
+.acde.next/
+# Local dev only: the win32 build of embedded-postgres (the shipped app
+# carries the Linux build in vendor/postgres/linux-x64).
+vendor/postgres/win32-x64/
+# Local dev only: the win32 Prisma query engine (the app ships the Linux one).
+vendor/prisma-engine/query_engine-windows.dll.node
+# Local dev data of the adapter
+.acde-data/

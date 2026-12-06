@@ -1,27 +1,164 @@
 {
   "$schema": "./acde.config.schema.json",
-  // A window app: a plain web page (index.html), with an optional backend in server.ts. System features come from
-  // acde:* modules (import { fs } from 'acde:fs'), granted by capabilities. For editor types write
-  // /// <reference types="@acde/api/app" /> (the app modules; shell modules are only for desktops and their own apps).
+  // Tianji (https://github.com/msgbyte/tianji) packaged for Dopame OS.
+  // The backend is the adapter in src/server.ts: it starts the bundled
+  // PostgreSQL, applies the migrations, then hands over to the patched
+  // Tianji server in server-src/. The page is the unmodified Tianji web
+  // build: `public` ships it as the app's own web root, so the runtime serves
+  // the module scripts itself (it does not load module scripts from a
+  // backend-served page), while every path that is no file — /trpc, /api/*,
+  // /open/*, /socket.io, /status/<slug>, /dev/tracker-test — reaches the
+  // backend, which falls back to the same index.html.
   "type": "app",
-  "id": "my-app",
-  "label": "My App",
-  // icon: a freedesktop icon name (application-x-executable, accessories-calculator …) or an .svg / .png in the project (like "icon.svg"),
-  // copied into the package at build time.
-  "icon": "application-x-executable",
-  "entry": "index.html",
-  // capabilities: the system features the app uses. "fs": true gives the app's private folder and the folders the user
-  // picks for it; name public places in fs.roots, and declaring one is what gives the app access to it:
-  // "fs": { "roots": ["documents"] }
-  // (desktop, documents, downloads, music, pictures, videos).
-  "capabilities": {},
-  // optional: capabilities the app can run without; they are not imported statically but taken with
-  // await import('acde:<name>'), which rejects where the platform lacks them.
-  "optional": [],
-  // services: desktop services the app uses (import 'acde:<name>'); not the name of a system module.
-  "services": [],
-  // requests: the private requests the app accepts (another app calls open('my-app', { kind: '<name>' }));
-  // schemes: the URL schemes whose links it opens (lower case, without the colon).
-  "requests": [],
-  "schemes": []
+  "id": "tianji",
+  "label": "Tianji",
+  "icon": "dopame-chart",
+  "entry": "/",
+  "public": "assets/web",
+  "size": [1280, 800],
+  "capabilities": {
+    "fs": true
+  },
+  "backend": {
+    "entry": "src/server.ts",
+    "port": 3000,
+    "files": [
+      "assets/install.sh",
+      "assets/sandbox-worker.js",
+      "assets/test-endpoint.js",
+      "server-src/.root/package.json",
+      "server-src/prisma/migrations",
+      "server-src/utils/vm/sandbox-worker.ts",
+      "vendor/prisma-engine",
+      "vendor/postgres/linux-x64",
+      "vendor/prisma-client/package.json"
+    ]
+  },
+  "actions": [
+    {
+      "name": "get_overview",
+      "description": "获取 Tianji 当前登录用户的概览：用户信息、当前工作区，以及其中的网站、监控和状态页列表。",
+      "inputSchema": { "type": "object", "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "properties": { "user": {}, "workspaceId": {}, "websites": {}, "monitors": {}, "statusPages": {} }
+      },
+      "annotations": { "readOnly": true }
+    },
+    {
+      "name": "register_user",
+      "description": "在 Tianji 中注册一个新用户（用户名 + 密码，密码至少 6 位）。第一个注册的用户会成为管理员。注册后仍需在应用里登录。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "username": { "type": "string", "description": "用户名" },
+          "password": { "type": "string", "description": "密码，至少 6 位" }
+        },
+        "required": ["username", "password"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": { "id": { "type": "string" }, "username": { "type": "string" }, "currentWorkspaceId": { "type": "string" } }
+      }
+    },
+    {
+      "name": "login_user",
+      "description": "用用户名和密码在当前 Tianji 窗口登录（会话 cookie 写入本窗口）。登录后才能执行需要工作区的操作。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "username": { "type": "string", "description": "用户名" },
+          "password": { "type": "string", "description": "密码" }
+        },
+        "required": ["username", "password"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": { "id": { "type": "string" }, "username": { "type": "string" }, "currentWorkspaceId": { "type": "string" } }
+      }
+    },
+    {
+      "name": "create_website",
+      "description": "在当前工作区新建一个网站统计项（name 必填，domain 默认 acde.local）。返回的 testPageUrl 是应用内置的埋点测试页，打开它即可上报一次访问。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "description": "网站名称" },
+          "domain": { "type": "string", "description": "网站域名，默认 acde.local" }
+        },
+        "required": ["name"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "testPageUrl": { "type": "string" } }
+      }
+    },
+    {
+      "name": "send_test_report",
+      "description": "以指定网站的身份发送埋点测试上报（pageview 事件），count 可发 1–50 次。上报约 2 秒后可在该网站的仪表盘里看到。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "websiteId": { "type": "string", "description": "网站 id" },
+          "count": { "type": "number", "description": "发送次数，1–50，默认 1" }
+        },
+        "required": ["websiteId"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": { "sent": { "type": "number" }, "websiteId": { "type": "string" } }
+      }
+    },
+    {
+      "name": "create_http_monitor",
+      "description": "在当前工作区新建一个 HTTP 监控（name 必填）。url 缺省指向应用自带的 HTTP 测试接口（/dev/tracker-test 页上显示 http://127.0.0.1:<port>/health 这个地址）；interval 秒数默认 20。创建后会立即执行第一次检查。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "description": "监控名称" },
+          "url": { "type": "string", "description": "要监控的完整 URL；缺省为应用自身的 /health" },
+          "interval": { "type": "number", "description": "检查间隔秒数，≥5，默认 20" }
+        },
+        "required": ["name"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "interval": { "type": "number" }, "url": { "type": "string" } }
+      }
+    },
+    {
+      "name": "create_status_page",
+      "description": "在当前工作区新建一个状态页（title 必填），把指定监控（monitorId，缺省取工作区第一个启用的监控）放上去。返回的 statusPageUrl 是公开状态页地址。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "description": "状态页标题" },
+          "slug": { "type": "string", "description": "状态页路径，缺省自动生成" },
+          "monitorId": { "type": "string", "description": "要展示的监控 id，缺省用第一个启用的监控" }
+        },
+        "required": ["title"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": { "id": { "type": "string" }, "slug": { "type": "string" }, "statusPageUrl": { "type": "string" }, "monitorId": { "type": "string" } }
+      }
+    },
+    {
+      "name": "export_analytics_json",
+      "description": "把指定网站最近 N 天（默认 7）的分析数据（统计与热门 URL）导出为 JSON 文件，保存到应用私有文件夹（acde:fs 的 private 根下的 exports/ 目录）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "websiteId": { "type": "string", "description": "网站 id" },
+          "days": { "type": "number", "description": "导出最近多少天的数据，1–90，默认 7" }
+        },
+        "required": ["websiteId"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": { "path": { "type": "string" }, "days": { "type": "number" } }
+      },
+      "annotations": { "readOnly": false }
+    }
+  ]
 }

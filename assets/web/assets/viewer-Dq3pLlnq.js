@@ -1,0 +1,1 @@
+import{R as r,j as e,c as s}from"./index-BVsL1vPj.js";import{V as m,p as i}from"./plugins-Bl0ODhfw.js";import"./index-DsIvmgrN.js";const o=r.memo(a=>e.jsx("div",{className:s("markdown",a.className),children:e.jsx(m,{plugins:i,value:a.value??""})}));o.displayName="MarkdownViewer";export{o as MarkdownViewer};
