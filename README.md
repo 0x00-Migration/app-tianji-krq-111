@@ -54,7 +54,7 @@ Tianji 的服务端是 TypeScript，由 acdev 在打包时整体编译成一个 
 
 ## 核心功能怎么验
 
-以下步骤在应用窗口里逐项做，全部验证过（Windows 上的 `acdev dev` 与 Linux 上的打包产物）。
+以下步骤在 Windows 的 `acdev dev` 窗口里逐项做过两遍（第二次用重新建的库）。Linux 的打包产物另外验到：自带 PostgreSQL 首次 `initdb`、105 条迁移、服务启动、首页与 `/health` 正常（没有在干净的 Dopame OS 里跑过页面交互，见「已知问题」）。
 
 1. **注册登录**
    - 打开应用 → 登录页。点「注册」→ 用户名 `tester`、密码 `tester123` → 「注册」。
@@ -131,4 +131,5 @@ Windows 上开发时，目标平台（Dopame OS / Linux）的构建件在这台�
 - 需要第三方密钥或外部服务的功能（AI 网关、AI 路由器、邮件通知、付费订阅等）不在核心功能清单里，没有验证。
 - 窗口没有地址栏：公开状态页在应用内跳到 `/status/<短链接>` 打开（状态页上有「预览」）。
 - 自定义监控 / 函数型 worker 的沙箱从 `isolated-vm` 换成了 `node:vm` worker：不是硬隔离，单用户桌面场景够用；`@shared/*` 共享模块不参与链接。
+- 没有在干净的 Dopame OS 里装过：打包产物是在本机 `acdev dev` 和 WSL（Ubuntu 20.04）上验的，WSL 的 OpenSSL 是 1.1，所以那边用的是临时指过去的 1.1 引擎；随包的 3.0 引擎要求目标系统有 `libssl.so.3`（Dopame OS 自带）。
 - 随包的 Mapbox 公开令牌（Tianji 构建里写死的示例令牌）已替换成占位串，避免仓库里带第三方凭据：访客地图的底图不会加载（地图页可能空白或只有数据点），核心功能不受影响。要用地图可以把 `assets/web/assets/index-BZM8jh4f.js` 里的 `pk.dopame-set-your-own-mapbox-token` 换成自己的 Mapbox 令牌。
