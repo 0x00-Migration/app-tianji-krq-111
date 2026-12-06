@@ -56,6 +56,8 @@ Tianji 的服务端是 TypeScript，由 acdev 在打包时整体编译成一个 
 
 这些步骤验过三遍：Windows 的 `acdev dev` 窗口里两遍（第二次用重新建的库），以及在一台 **Dopame OS 虚拟机**（`acdev vm` 的 guest，`PRETTY_NAME="Dopame"`）里把打好的包装进去、用同样的界面走了一遍——截图见 [`docs/dopameos-dashboard.png`](docs/dopameos-dashboard.png) 和 [`docs/dopameos-status-page.png`](docs/dopameos-status-page.png)，过程见「在 Dopame OS 上验证」。
 
+窗口窄的时候（默认 1280×800 就是）侧栏是收起的：先点左上角的 **≡（Open navigation）** 再选项；下面说的「侧栏」都是指这里。
+
 1. **注册登录**
    - 打开应用 → 登录页。点「注册」→ 用户名 `tester`、密码 `tester123` → 「注册」。
    - 应该看到：直接进入 `tester's Personal Workspace`，侧栏出现「网站 / 监控 / 页面」等分组。第一个注册的账号是管理员。
@@ -71,7 +73,7 @@ Tianji 的服务端是 TypeScript，由 acdev 在打包时整体编译成一个 
 4. **建状态页并显示监控结果**
    - 侧栏「页面」→ 「添加」→ 类型选「状态页面」，标题 `Service Status`，短链接 `status` → 正文「添加群组」→ 「添加监控」→ 选 `Test endpoint`（显示最新值、显示详情保持勾选）→ 「Next」。
    - 应该看到：状态页上「所有系统正常运行」、`100% Test endpoint`。
-   - 打开该状态页的公开地址 `/status/status`（应用内可点「预览」，或用应用窗口跳到这个路径）：同样显示「所有系统正常运行」和这条监控。
+   - 打开公开地址：状态页管理页右下角有「状态页 打开公开状态页」，点它即可（窗口没有地址栏，`/status/status` 这个地址就是它）。公开页面同样显示「所有系统正常运行」和这条监控。
 
 ## 在 Dopame OS 上验证
 
@@ -91,13 +93,18 @@ Tianji 的服务端是 TypeScript，由 acdev 在打包时整体编译成一个 
 2. **内置 HTTP 测试接口**（用途：给「监控一个 HTTP 接口」一个真实可达的本地目标）
    - 后端启动时作为子进程拉起，地址 `http://127.0.0.1:<port>/health`（默认 37871，被占则换一个），返回 `{"status":"ok","app":"tianji",...}`；地址在监控页右下角和 `/dev/test-endpoint` 上显示，可一键复制，旁边的「用测试接口建监控」一键建好对它的 HTTP 监控。
    - 验证：`curl http://127.0.0.1:37871/health` 返回 200；按核心功能第 3 条建监控，状态是 UP。
-3. **分析数据导出 JSON**（用途：把网站最近 N 天的统计和热门 URL 存成文件，离线可看）
+3. **状态页的公开地址入口**（用途：窗口没有地址栏，公开状态页 `/status/<短链接>` 没地方输）
+   - 打开某个状态页的管理视图（`/page/<短链接>`）时，右下角出现「状态页 打开公开状态页」，点它就打开 `/status/<短链接>`；公开页上有「返回管理员」回去。
+   - 验证：按核心功能第 4 条建好状态页后点这个入口，看到「所有系统正常运行」和监控结果。
+4. **分析数据导出 JSON**（用途：把网站最近 N 天的统计和热门 URL 存成文件，离线可看）
    - 页面用 `acde:actions` 调用 `export_analytics_json`（参数 `websiteId`、`days`），文件写到应用私有目录的 `exports/website-<id>-<时间>.json`。
    - 验证：`acdev action tianji export_analytics_json`（参数用 stdin 传 `{"websiteId":"<网站 id>","days":7}`）返回 `ok` 和 `path`，文件内容是 `stats`（浏览量、访客、跳出率…）与 `topUrls`。
 
 ## 总管
 
 - **总管能操作**：界面是 Tianji 自己的 shadcn/radix 组件，按钮、输入框、下拉框、表格、链接都有可读的名称与角色，没有图标按钮没名字的情况。上面「核心功能怎么验」里的每一步都是用可访问性树（`acdev inspect` / `acdev act`）点按完成的，全程没有靠坐标猜。
+- 另外给总管（和人）加了三个带文字的固定入口，专门补窗口没有地址栏的缺口：网站仪表盘右下角「内置测试页 打开埋点测试页」、监控页右下角「HTTP 测试接口 <地址> 复制 / 用测试接口建监控」、状态页管理页右下角「状态页 打开公开状态页」。都是 `<a>` / `<button>`，名字就是文字，不是图标。
+- 一个例外：「添加监控」表单里的「监控类型」是 antd 的下拉，在这套运行时里用脚本点不开（见「已知问题」），所以监控那一步请走右下角的一键按钮，或直接调 `create_http_monitor`。
 - **总管能调用**：页面用 `acde:actions` 登记了 8 个处理函数，`acde.config.jsonc` 里声明了对应功能：
   - `get_overview`——当前用户、工作区、网站/监控/状态页列表。
   - `register_user`——注册用户（第一个是管理员）。
@@ -116,9 +123,21 @@ Tianji 的服务端是 TypeScript，由 acdev 在打包时整体编译成一个 
 
 ## 安装 / 数据
 
-- 打包：`acdev build`（CI 里同一条命令），产物是 `.acde/`；在 Dopame OS 上装这个包即可，打开就用，不需要配置、不需要另装服务。
-- 首次启动会 `initdb` 并跑 105 条迁移，约 30–60 秒（WSL 实测约 40 秒）；这期间窗口可能先是空白或提示取不到后端，后端起来后重新打开应用即可，之后就是登录页。
-- 数据都在应用数据目录（`ACDE_APP_DATA`：`postgres/`、`jwt-secret`、`tmp/`），关掉应用再打开不丢。
+在有 acdev 的机器上（Dopame OS 或开发机）：
+
+```sh
+bun install
+acdev build     # 产物 .acde/，和 CI 跑的是同一条命令
+acdev install   # 装进 ~/.local/share/acde/packages，桌面/启动器里出现 Tianji
+```
+
+然后从桌面打开 **Tianji**（或 `acdev open tianji`）。
+
+**第一次打开**：后端要 `initdb` 并跑 105 条迁移，约 30–60 秒（Dopame OS guest 实测约 40–60 秒）。运行时会等后端，但等不到这么久，所以窗口可能先显示 `Failed to fetch` —— 等一分钟左右**把窗口关掉，再从桌面打开 Tianji**：这次后端里有现成的库，几秒就起来，运行时会等它，直接进登录页。之后每次打开都是几秒。不需要改配置，也不需要另装服务（PostgreSQL 在包里）。
+
+手工安装也行：把 `.acde/` 整个放到 `~/.local/share/acde/packages/tianji/`，并确保属主是当前用户（应用运行时要在自己的数据目录里建 `postgres/` 和 `jwt-secret`；用 root 拷进去会写不进去）。
+
+数据都在应用数据目录（`ACDE_APP_DATA`：`postgres/`、`jwt-secret`、`tmp/`）：关掉应用再打开、甚至重启系统，账号、网站、监控、状态页都还在。
 
 ## 本地开发
 
@@ -144,4 +163,5 @@ Windows 上开发时，目标平台（Dopame OS / Linux）的构建件在这台�
 - 在 `acdev vm` 的 Dopame OS guest 上验过（见「在 Dopame OS 上验证」）：随包的 Prisma 3.0 引擎直接用，guest 自带 `libssl.so.3`。没验的是主办方那台验收机器本身。
 - PostgreSQL 的 soname（`libpq.so.5`、`libicuuc.so.60` 等）以真实文件随包，不靠运行时装符号链接：这台 guest 的 `/home` 不允许建符号链接（`ln: symbolic links are not supported`），按 `pg-symlinks.json` 现场建链会失败、`initdb` 起不来。代价是 `vendor/postgres/linux-x64/lib` 大了约 60 MB。
 - 监控列表里的百分比（比如 `10% UP`）是上游列表的统计口径；监控详情页和状态页是 `UP` / `100%`（验收看这两个）。
+- 第一次打开时窗口会先显示 `Failed to fetch`（见「安装」）：运行时的等待时间（约 10 秒）短于首次建库（30–60 秒），关掉窗口再打开就好。后端已经在运行时不会再出现。- 「添加监控」表单里的「监控类型」下拉（antd select）在这套运行时里点不开：脚本点击和真实鼠标事件都不会把列表展开。监控这一步走右下角「用测试接口建监控」（或调 create_http_monitor）；表单里的其它字段、以及 Ping/TCP 类型的默认值不受影响。
 - 随包的 Mapbox 公开令牌（Tianji 构建里写死的示例令牌）已替换成占位串，避免仓库里带第三方凭据：访客地图的底图不会加载（地图页可能空白或只有数据点），核心功能不受影响。要用地图可以把 `assets/web/assets/index-BZM8jh4f.js` 里的 `pk.dopame-set-your-own-mapbox-token` 换成自己的 Mapbox 令牌。

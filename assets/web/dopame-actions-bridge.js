@@ -64,10 +64,10 @@
       return chip;
     }
 
-    function linkLabel(chip, text, href) {
+    function linkLabel(chip, kind, text, href) {
       chip.textContent = '';
       var label = document.createElement('span');
-      label.textContent = '内置测试页';
+      label.textContent = kind;
       label.style.opacity = '0.65';
       var link = document.createElement('a');
       link.href = href;
@@ -147,10 +147,22 @@
       // workspace-wide view and has no website id to report for.
       var website = /^\/website\/(c[a-z0-9]{20,})$/.exec(path);
       var onMonitors = /^\/monitor(\/|$)/.test(path);
+      // a status page's admin view: `/page/<slug>`; the public one is
+      // `/status/<slug>`, which the window has no way to type.
+      var statusPage = /^\/page\/([a-z0-9][a-z0-9-]*)$/.exec(path);
+      if (statusPage && (statusPage[1] === 'new' || statusPage[1] === 'add')) {
+        statusPage = null;
+      }
       // Re-render only when the page asks for something else: the chip is
       // re-read by the accessibility tree, and rebuilding it every second
       // would invalidate the refs of its own link and button.
-      var key = website ? 'w:' + website[1] : onMonitors ? 'm' : '';
+      var key = website
+        ? 'w:' + website[1]
+        : onMonitors
+          ? 'm'
+          : statusPage
+            ? 'p:' + statusPage[1]
+            : '';
 
       if (key === renderedKey) {
         return;
@@ -168,8 +180,18 @@
       if (website) {
         linkLabel(
           chip,
+          '内置测试页',
           '打开埋点测试页',
           '/dev/tracker-test?website=' + website[1]
+        );
+        return;
+      }
+      if (statusPage) {
+        linkLabel(
+          chip,
+          '状态页',
+          '打开公开状态页',
+          '/status/' + statusPage[1]
         );
         return;
       }

@@ -46,6 +46,12 @@ const PG_PORT = Number(process.env.TIANJI_PG_PORT) || (IS_WIN ? 55432 : 5432);
 
 const MIGRATIONS_DIR = path.join(BACKEND_ROOT, 'server-src', 'prisma', 'migrations');
 
+// The port the runtime points the window at (acde.config.jsonc backend.port).
+// The port the runtime points the window at (acde.config.jsonc backend.port);
+// it is also the port the backend listens on.
+const APP_PORT = Number(process.env.PORT) || 3000;
+
+
 function log(...args: unknown[]) {
   console.log('[tianji-port]', ...args);
 }
@@ -333,7 +339,8 @@ function persistentSecret(): string {
 
 /** A PostgreSQL still listening from an earlier run (a reloaded backend, or a
  * crash the runtime could not clean up) is reused instead of starting a
- * second one, which would fail on the data directory lock. */async function postgresResponding() {
+ * second one, which would fail on the data directory lock. */
+async function postgresResponding() {
   try {
     const client = await makeClient('postgres');
     await client.end();
@@ -343,8 +350,6 @@ function persistentSecret(): string {
   }
 }
 
-/** The app ships the Linux query engine; the Windows one only exists for
- * local development (see README, "Local development on Windows"). */
 /** The app's own HTTP test endpoint (see assets/test-endpoint.js): a small
  * server on 127.0.0.1 the built-in uptime monitor can poll. A Dopame backend
  * does not listen on TCP itself, so this child is what gives "监控一个 HTTP
@@ -411,6 +416,14 @@ async function main() {
   fs.mkdirSync(PG_TMP, { recursive: true });
   fs.mkdirSync(SOCKETS_DIR, { recursive: true });
 
+  // The web build ships as the app's own web root (`public` in
+  // acde.config.jsonc, copied to `web/` beside `backend/`): that is where the
+  // runtime loads module scripts from. In the project it is assets/web.
+  const packageWeb = path.resolve(BACKEND_ROOT, '..', 'web');
+  const webDir = fs.existsSync(path.join(packageWeb, 'index.html'))
+    ? packageWeb
+    : path.join(ASSETS_DIR, 'web');
+
   // A PostgreSQL still listening (a reloaded backend, or one the runtime could
   // not clean up) is reused: a second one would fail on the data directory
   // lock. On Windows this is also how local development runs against a normal
@@ -462,19 +475,12 @@ async function main() {
   process.env.ALLOW_PRIVATE_NETWORK_REQUESTS = 'true';
   process.env.DISABLE_ANONYMOUS_TELEMETRY = 'true';
   process.env.TIANJI_ASSETS_DIR = ASSETS_DIR;
-  // The web build ships once, as the app's own web root (`public` in
-  // acde.config.jsonc, copied to `web/` beside `backend/`), because that is
-  // where the runtime loads module scripts from. The backend serves the same
-  // files for the routes that are no file (/status/<slug>, SPA fallback).
-  const packageWeb = path.resolve(BACKEND_ROOT, '..', 'web');
-  process.env.TIANJI_WEB_DIR = fs.existsSync(path.join(packageWeb, 'index.html'))
-    ? packageWeb
-    : path.join(ASSETS_DIR, 'web');
+  process.env.TIANJI_WEB_DIR = webDir;
   process.env.TIANJI_DISABLE_UDP = 'true';
   process.env.NODE_ENV = 'production';
-  process.env.PORT = process.env.PORT ?? '3000';
+  process.env.PORT = String(APP_PORT);
 
-  log(`starting tianji server (data dir ${APP_DATA}, port ${process.env.PORT})`);
+  log(`starting tianji server (data dir ${APP_DATA}, port ${APP_PORT})`);
   await import('../server-src/main.js');
 }
 
