@@ -66,7 +66,7 @@ Tianji 的服务端是 TypeScript，由 acdev 在打包时整体编译成一个 
    - 点「打开埋点测试页」→ 页面依次出现 `tracker.js loaded.`、`Custom event "test-visit" sent.`、`Page view reported. Done.`。
    - 回到「网站」里的 `Test Site`，等约 2 秒：浏览量、访客变成 1（「1 在线」）。
 3. **新建对测试接口的 HTTP 监控**
-   - 侧栏「监控」→ 「添加」→ 名称 `Test endpoint`；URL 填页面右下角「HTTP 测试接口」显示的地址（形如 `http://127.0.0.1:37871/health`）；间隔 20 秒 → 「创建」。
+   - 侧栏「监控」→ 点右下角「用测试接口建监控」一键创建（自动用测试接口地址、20 秒间隔），或者「添加」后在表单里填名称、把「监控类型」选成 HTTP、URL 填页面右下角显示的地址（形如 `http://127.0.0.1:37871/health`）、间隔 20 秒 → 「创 建」。
    - 应该看到：列表里这条监控 `100% UP`，最近几次检查显示 3–15ms 的响应时间（监控每 20 秒查一次，第一次是创建时立刻做的）。
 4. **建状态页并显示监控结果**
    - 侧栏「页面」→ 「添加」→ 类型选「状态页面」，标题 `Service Status`，短链接 `status` → 正文「添加群组」→ 「添加监控」→ 选 `Test endpoint`（显示最新值、显示详情保持勾选）→ 「Next」。
@@ -79,7 +79,7 @@ Tianji 的服务端是 TypeScript，由 acdev 在打包时整体编译成一个 
    - 地址 `/dev/tracker-test?website=<网站 id>`；网站在仪表盘时，右下角有「打开埋点测试页」入口。
    - 验证：按上面核心功能第 2 条做，仪表盘的浏览量和访客从 0 变 1。
 2. **内置 HTTP 测试接口**（用途：给「监控一个 HTTP 接口」一个真实可达的本地目标）
-   - 后端启动时作为子进程拉起，地址 `http://127.0.0.1:<port>/health`（默认 37871，被占则换一个），返回 `{"status":"ok","app":"tianji",...}`；地址在监控页右下角和 `/dev/test-endpoint` 上显示，可一键复制。
+   - 后端启动时作为子进程拉起，地址 `http://127.0.0.1:<port>/health`（默认 37871，被占则换一个），返回 `{"status":"ok","app":"tianji",...}`；地址在监控页右下角和 `/dev/test-endpoint` 上显示，可一键复制，旁边的「用测试接口建监控」一键建好对它的 HTTP 监控。
    - 验证：`curl http://127.0.0.1:37871/health` 返回 200；按核心功能第 3 条建监控，状态是 UP。
 3. **分析数据导出 JSON**（用途：把网站最近 N 天的统计和热门 URL 存成文件，离线可看）
    - 页面用 `acde:actions` 调用 `export_analytics_json`（参数 `websiteId`、`days`），文件写到应用私有目录的 `exports/website-<id>-<时间>.json`。

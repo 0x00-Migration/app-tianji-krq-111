@@ -41,6 +41,7 @@
   function installPageHints() {
     var CHIP_ID = 'dopame-tianji-hint';
     var running = false;
+    var renderedKey = null;
 
     function ensureChip() {
       var chip = document.getElementById(CHIP_ID);
@@ -103,18 +104,60 @@
           navigator.clipboard.writeText(url).then(done, function () {});
         }
       });
+      // One click creates the HTTP monitor for this endpoint. The normal
+      // "添加监控" form works too, but its type selector is an antd select the
+      // debug tools click badly, so the core step also has this plain button.
+      var create = document.createElement('button');
+      create.type = 'button';
+      create.textContent = '用测试接口建监控';
+      create.style.cssText = [
+        'font:inherit', 'font-weight:600', 'color:#0f1115',
+        'background:#9fb4ff', 'border:0', 'border-radius:999px',
+        'padding:1px 10px', 'cursor:pointer',
+      ].join(';');
+      create.addEventListener('click', function () {
+        create.disabled = true;
+        create.textContent = '创建中…';
+        createHttpMonitor({ name: 'Test endpoint', interval: 20 })
+          .then(function (result) {
+            if (result && result.ok) {
+              create.textContent = '已创建，刷新中…';
+              setTimeout(function () { location.reload(); }, 800);
+              return;
+            }
+            create.disabled = false;
+            create.textContent =
+              '失败：' + ((result && result.error && result.error.message) || '未知错误');
+          })
+          .catch(function (error) {
+            create.disabled = false;
+            create.textContent = '失败：' + (error && error.message ? error.message : error);
+          });
+      });
       chip.appendChild(label);
       chip.appendChild(code);
       chip.appendChild(copy);
+      chip.appendChild(create);
     }
 
     function render() {
       var chip = document.getElementById(CHIP_ID);
       var path = location.pathname;
-      var website = /^\/website\/([A-Za-z0-9]+)/.exec(path);
+      // `/website/<id>` is a single website; `/website/overview` is the
+      // workspace-wide view and has no website id to report for.
+      var website = /^\/website\/(c[a-z0-9]{20,})$/.exec(path);
       var onMonitors = /^\/monitor(\/|$)/.test(path);
+      // Re-render only when the page asks for something else: the chip is
+      // re-read by the accessibility tree, and rebuilding it every second
+      // would invalidate the refs of its own link and button.
+      var key = website ? 'w:' + website[1] : onMonitors ? 'm' : '';
 
-      if (!website && !onMonitors) {
+      if (key === renderedKey) {
+        return;
+      }
+      renderedKey = key;
+
+      if (!key) {
         if (chip) {
           chip.remove();
         }
@@ -151,6 +194,18 @@
     render();
   }
 
+
+  // Set while the handlers are registered; the page chip's "用测试接口建监控"
+  // button calls it directly so the monitor step needs one click.
+  var createHttpMonitorImpl = null;
+  function createHttpMonitor(args) {
+    if (!createHttpMonitorImpl) {
+      return Promise.resolve({
+        error: { code: 'not_ready', message: '页面还没准备好，稍后再试。' },
+      });
+    }
+    return createHttpMonitorImpl(args);
+  }
 
   function registerHandlers(actions) {
   function fmtError(error) {
@@ -398,7 +453,7 @@
     }
   });
 
-  actions.handle('create_http_monitor', async function (args, call) {
+  createHttpMonitorImpl = async function (args) {
     if (!args || typeof args.name !== 'string' || !args.name.trim()) {
       return { error: { code: 'bad_args', message: '缺少监控名称（name）。' } };
     }
@@ -449,6 +504,9 @@
     } catch (error) {
       return { error: { code: 'create_failed', message: fmtError(error) } };
     }
+  };
+  actions.handle('create_http_monitor', function (args) {
+    return createHttpMonitor(args);
   });
 
   actions.handle('create_status_page', async function (args, call) {
